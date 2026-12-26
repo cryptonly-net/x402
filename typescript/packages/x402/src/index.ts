@@ -41,8 +41,23 @@ export {
   SANDBOX_DISCOVERY_FACILITATOR_URL,
   SANDBOX_MERCHANT_API_BASE_URL,
 } from './constants.js';
-export { createHTTPResourceServer, createPublicRequestMapper } from './public-url.js';
+export {
+  PAYMENT_ALREADY_USED,
+  PAYMENT_STORE_UNAVAILABLE,
+  servePaymentsOnce,
+} from './payment-guard.js';
+export type { X402PaymentGuardOptions } from './payment-guard.js';
+export type { X402PaymentIdentifierOptions } from './payment-identifier.js';
+export { createMemoryPaymentStore } from './payment-store.js';
+export type { X402PaymentStore } from './payment-store.js';
+export {
+  createHTTPResourceServer,
+  createPublicRequestMapper,
+  storedResponseOf,
+} from './public-url.js';
 export type { X402PublicRequestMapper, X402PublicUrlOptions } from './public-url.js';
+export { ResponseCapture } from './response-capture.js';
+export type { ResponseCaptureOptions, StoredResponse } from './response-capture.js';
 export {
   X402_CONFIG_UNAVAILABLE,
   X402_LOG_PREFIX,

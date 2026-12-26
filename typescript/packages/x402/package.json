@@ -1,6 +1,6 @@
 {
   "name": "@cryptonly/x402",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Cryptonly x402 facilitator client and dashboard price loader. Framework adapters: @cryptonly/x402-express, @cryptonly/x402-fastify, @cryptonly/x402-nestjs.",
   "license": "MIT",
   "private": false,
@@ -51,10 +51,10 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@x402/core": "^2",
-    "@x402/evm": "^2",
-    "@x402/extensions": "^2",
-    "@x402/svm": "^2"
+    "@x402/core": "^2.30.0",
+    "@x402/evm": "^2.30.0",
+    "@x402/extensions": "^2.30.0",
+    "@x402/svm": "^2.30.0"
   },
   "peerDependenciesMeta": {
     "@x402/evm": {
@@ -68,9 +68,9 @@
     }
   },
   "devDependencies": {
-    "@x402/core": "^2.28.0",
-    "@x402/evm": "^2.28.0",
-    "@x402/extensions": "^2.28.0",
-    "@x402/svm": "^2.28.0"
+    "@x402/core": "^2.35.0",
+    "@x402/evm": "^2.35.0",
+    "@x402/extensions": "^2.35.0",
+    "@x402/svm": "^2.35.0"
   }
 }

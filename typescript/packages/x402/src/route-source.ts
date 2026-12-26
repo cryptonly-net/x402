@@ -9,13 +9,20 @@ import {
   type X402ExtensionsModule,
 } from './config.js';
 import { optionalModule } from './optional.js';
+import {
+  paymentGuardFor,
+  servePaymentsOnce,
+  type X402PaymentGuardOptions,
+} from './payment-guard.js';
 import type { X402PublicUrlOptions } from './public-url.js';
 
 /** Logger used for refresh failures and skipped resources. */
 export type X402Logger = Pick<Console, 'info' | 'warn' | 'error'>;
 
 /** Options shared by every framework adapter. */
-export type X402RouteSourceOptions = CryptonlyFacilitatorConfig & X402PublicUrlOptions & {
+export type X402RouteSourceOptions = CryptonlyFacilitatorConfig &
+  X402PublicUrlOptions &
+  X402PaymentGuardOptions & {
   /**
    * How often to reload `GET /x402/config`. Defaults to 60 s; `0` turns
    * refreshing off.
@@ -111,6 +118,8 @@ export function createX402RouteSource<T>(
   const schemes = options.schemes ?? defaultEvmSchemes();
   const svmSchemes = options.svmSchemes ?? defaultSvmSchemes();
   const logger = options.logger ?? console;
+  // Servers built on this facilitator, now and after a refresh, share it.
+  paymentGuardFor(facilitator, options, logger);
   const refreshIntervalMs = options.refreshIntervalMs ?? DEFAULT_REFRESH_INTERVAL_MS;
   const retryAfterMs = options.retryAfterMs ?? DEFAULT_RETRY_AFTER_MS;
 
@@ -236,7 +245,8 @@ export function createX402RouteSource<T>(
 /**
  * A fresh `x402ResourceServer` on the facilitator, with the EVM schemes
  * registered on each of the account's EVM networks and the SVM schemes on
- * each of its Solana networks.
+ * each of its Solana networks. It serves each payment once
+ * ({@link servePaymentsOnce}), also across servers on the same facilitator.
  *
  * Build one per route set: `initialize()` on a shared one would clear its
  * facilitator data under requests still in flight.
@@ -247,7 +257,7 @@ export function createResourceServer(
   schemes: readonly SchemeNetworkServer[],
   svmSchemes: readonly SchemeNetworkServer[],
 ): x402ResourceServer {
-  const server = new x402ResourceServer(facilitator);
+  const server = servePaymentsOnce(new x402ResourceServer(facilitator), facilitator);
   for (const network of evmNetworksOf(config)) {
     for (const scheme of schemes) {
       server.register(network, scheme);

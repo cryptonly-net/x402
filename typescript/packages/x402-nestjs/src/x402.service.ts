@@ -9,20 +9,21 @@ import {
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import {
-  x402HTTPResourceServer,
   x402ResourceServer,
+  type x402HTTPResourceServer,
   type HTTPRequestContext,
   type RouteConfig,
   type RoutesConfig,
 } from '@x402/core/server';
 import {
   X402_LOG_PREFIX,
+  createHTTPResourceServer,
   createPublicRequestMapper,
   createResourceServer,
   createX402RouteSource,
   isSolanaNetwork,
-  registerBazaar,
   routeKey,
+  servePaymentsOnce,
   type CryptonlyFacilitatorClient,
   type X402Logger,
   type X402PublicRequestMapper,
@@ -94,6 +95,11 @@ export class X402Service implements OnApplicationBootstrap, OnModuleDestroy {
     return this.source.facilitator;
   }
 
+  /** Whether buyers can retry with a payment identifier. */
+  get offersPaymentIdentifier(): boolean {
+    return !!this.options.paymentIdentifier;
+  }
+
   /** For `Retry-After` while the configuration is unavailable. */
   get retryAfterMs(): number {
     return this.source.retryAfterMs;
@@ -159,7 +165,8 @@ export class X402Service implements OnApplicationBootstrap, OnModuleDestroy {
     if (!servers) this.inCode.set(handler, (servers = new Map()));
     let server = servers.get(key);
     if (!server) {
-      const resourceServer = new x402ResourceServer(this.source.facilitator);
+      const { facilitator } = this.source;
+      const resourceServer = servePaymentsOnce(new x402ResourceServer(facilitator), facilitator);
       const accepts = Array.isArray(route.accepts) ? route.accepts : [route.accepts];
       for (const network of new Set(accepts.map((option) => option.network))) {
         const schemes = isSolanaNetwork(network) ? this.source.svmSchemes : this.source.schemes;
@@ -215,8 +222,7 @@ export class X402Service implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private prepared(resourceServer: x402ResourceServer, routes: RoutesConfig): PreparedServer {
-    registerBazaar(resourceServer, routes);
-    const httpServer = new x402HTTPResourceServer(resourceServer, routes);
+    const httpServer = createHTTPResourceServer(resourceServer, routes);
     const payers = new WeakMap<object, string>();
     resourceServer.onAfterVerify(async ({ paymentPayload, result }) => {
       if (result.payer) payers.set(paymentPayload, result.payer);

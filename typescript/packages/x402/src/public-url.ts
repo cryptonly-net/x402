@@ -1,6 +1,7 @@
 import {
   x402HTTPResourceServer,
   type HTTPAdapter,
+  type HTTPProcessResult,
   type HTTPRequestContext,
   type HTTPTransportContext,
   type PaywallConfig,
@@ -8,6 +9,9 @@ import {
   type x402ResourceServer,
 } from '@x402/core/server';
 import { registerBazaar } from './bazaar.js';
+import { paymentGuardOf, type PaymentGuard } from './payment-guard.js';
+import { declarePaymentIdentifier, type Refusal } from './payment-identifier.js';
+import { ResponseCapture, type StoredResponse } from './response-capture.js';
 
 /**
  * Where the app sits behind a reverse proxy that rewrites its URLs. Dashboard
@@ -81,16 +85,30 @@ export function createPublicRequestMapper(
   };
 }
 
+type PaymentError = Extract<HTTPProcessResult, { type: 'payment-error' }>['response'];
+
+const storedResponses = new WeakMap<object, StoredResponse>();
+
+/**
+ * The stored response `result` answers a retry with, if it does. For adapters
+ * that send it themselves.
+ */
+export function storedResponseOf(result: HTTPProcessResult): StoredResponse | undefined {
+  return storedResponses.get(result);
+}
+
 /**
  * An `x402HTTPResourceServer` that matches routes and builds `resource.url`
- * on the public URL. For middleware that builds the request context itself
- * (the stock Express and Fastify ones).
+ * on the public URL, for middleware that builds the request context itself
+ * (the stock Express and Fastify ones), and that gives the answers of the
+ * {@link PaymentGuard}.
  */
-class PublicUrlHTTPResourceServer extends x402HTTPResourceServer {
+class CryptonlyHTTPResourceServer extends x402HTTPResourceServer {
   constructor(
     resourceServer: x402ResourceServer,
     routes: RoutesConfig,
-    private readonly toPublic: X402PublicRequestMapper,
+    private readonly guard: PaymentGuard | undefined,
+    private readonly toPublic: X402PublicRequestMapper = (context) => context,
   ) {
     super(resourceServer, routes);
   }
@@ -99,8 +117,30 @@ class PublicUrlHTTPResourceServer extends x402HTTPResourceServer {
     return super.requiresPayment(this.toPublic(context));
   }
 
-  override processHTTPRequest(context: HTTPRequestContext, paywallConfig?: PaywallConfig) {
-    return super.processHTTPRequest(this.toPublic(context), paywallConfig);
+  override async processHTTPRequest(
+    context: HTTPRequestContext,
+    paywallConfig?: PaywallConfig,
+  ): Promise<HTTPProcessResult> {
+    const request = this.toPublic(context);
+    this.guard?.begin(request.adapter);
+    const result = await super.processHTTPRequest(request, paywallConfig);
+    const decision = this.guard?.decisionFor(request.adapter);
+    if (!decision || result.type !== 'payment-error') return result;
+    if ('refuse' in decision) {
+      return { type: 'payment-error', response: refusalResponse(decision.refuse, result.response) };
+    }
+    const { status, headers, body } = decision.replay;
+    const replay: HTTPProcessResult = {
+      type: 'payment-error',
+      response: {
+        status,
+        headers,
+        body: Buffer.from(body, 'base64'),
+        isHtml: ResponseCapture.current()?.bytesAsHtml ?? false,
+      },
+    };
+    storedResponses.set(replay, decision.replay);
+    return replay;
   }
 
   override processSettlement(
@@ -121,9 +161,24 @@ class PublicUrlHTTPResourceServer extends x402HTTPResourceServer {
   }
 }
 
+/** A `402` keeps its offer in `PAYMENT-REQUIRED`; the others don't ask for a payment. */
+function refusalResponse(refusal: Refusal, offered: PaymentError): PaymentError {
+  const { status, retryAfterSeconds, ...body } = refusal;
+  return {
+    status,
+    headers: {
+      ...(status === 402 ? offered.headers : { 'Cache-Control': 'no-store' }),
+      'Content-Type': 'application/json',
+      ...(retryAfterSeconds ? { 'Retry-After': String(retryAfterSeconds) } : {}),
+    },
+    body,
+  };
+}
+
 /**
  * An `x402HTTPResourceServer` for `routes`, on the public URL when `toPublic`
- * is given, with the bazaar extension registered when the routes declare it.
+ * is given, with the bazaar extension registered when the routes declare it
+ * and `payment-identifier` declared when it is on (`paymentIdentifier`).
  */
 export function createHTTPResourceServer(
   resourceServer: x402ResourceServer,
@@ -131,9 +186,13 @@ export function createHTTPResourceServer(
   toPublic?: X402PublicRequestMapper,
 ): x402HTTPResourceServer {
   registerBazaar(resourceServer, routes);
-  return toPublic
-    ? new PublicUrlHTTPResourceServer(resourceServer, routes, toPublic)
-    : new x402HTTPResourceServer(resourceServer, routes);
+  const guard = paymentGuardOf(resourceServer);
+  return new CryptonlyHTTPResourceServer(
+    resourceServer,
+    guard?.identifiers ? declarePaymentIdentifier(routes) : routes,
+    guard,
+    toPublic,
+  );
 }
 
 function normalizePrefix(prefix: string): string | undefined {

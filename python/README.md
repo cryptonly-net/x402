@@ -69,6 +69,12 @@ server = x402ResourceServerSync(facilitator)
 server.register("eip155:8453", ExactEvmServerScheme())
 ```
 
+## Recognizing a payment
+
+In your own caches, logs or duplicate checks, don't identify a payment by the raw `PAYMENT-SIGNATURE` header: the same payment can be encoded in several ways. [Use the payer and nonce from the decoded payment](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#recognize-a-payment-in-your-code).
+
+The stock middleware doesn't stop a buyer from sending one payment with several requests at the same time. [Record payments in a shared store](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#serve-each-payment-once) if each response costs you something.
+
 ## Sandbox
 
 Pass `sandbox=True` and use a key from your [sandbox account](https://docs.cryptonly.net/guides/sandbox-environment/). The sandbox settles on Base Sepolia (`eip155:84532`) and Solana Devnet.

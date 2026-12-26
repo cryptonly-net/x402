@@ -1,4 +1,6 @@
+import type { ServerResponse } from 'node:http';
 import type { HTTPAdapter, HTTPRequestContext } from '@x402/core/server';
+import type { StoredResponse } from '@cryptonly/x402';
 
 /** What the Express and Fastify request objects have in common. */
 export type PlatformRequest = {
@@ -25,6 +27,8 @@ export type PlatformResponse = {
   getHeader(name: string): unknown;
   getHeaders(): Record<string, unknown>;
   removeHeader(name: string): unknown;
+  /** Fastify: the Node response. Express extends it instead. */
+  raw?: ServerResponse;
 };
 
 /** `@x402/core`'s view of a request on either Nest platform. */
@@ -113,4 +117,34 @@ export function headersOf(res: PlatformResponse): Record<string, string> {
 export function headerOf(res: PlatformResponse, name: string): string | null {
   const value = res.getHeader(name);
   return value == null ? null : String(value);
+}
+
+/** The Node response under either platform's. */
+export function rawResponseOf(res: PlatformResponse): ServerResponse {
+  return res.raw ?? (res as unknown as ServerResponse);
+}
+
+/** How Nest's adapters send a response: Express has all of them, Fastify some. */
+const SEND_METHODS = ['send', 'json', 'redirect', 'render'] as const;
+
+/**
+ * Sends `stored` when Nest sends a response, whatever that response is. The
+ * interceptors around this one still run, but they already changed `stored`
+ * when it was first sent, so their result now is not used.
+ */
+export function sendInstead(res: PlatformResponse, stored: StoredResponse): void {
+  const target = res as PlatformResponse & Record<string, unknown>;
+  const { send, ...rest } = Object.fromEntries(
+    SEND_METHODS.filter((method) => typeof target[method] === 'function').map((method) => [
+      method,
+      target[method] as (...args: unknown[]) => unknown,
+    ]),
+  );
+  const replay = () => {
+    Object.assign(target, rest, { send });
+    target.statusCode = stored.status;
+    setHeaders(res, stored.headers);
+    return send.call(target, Buffer.from(stored.body, 'base64'));
+  };
+  for (const method of ['send', ...Object.keys(rest)]) target[method] = replay;
 }

@@ -8,6 +8,7 @@ import fp from 'fastify-plugin';
 import type { RoutesConfig, x402HTTPResourceServer } from '@x402/core/server';
 import { paymentMiddlewareFromHTTPServer, type PaywallConfig } from '@x402/fastify';
 import {
+  ResponseCapture,
   X402_CONFIG_UNAVAILABLE,
   createHTTPResourceServer,
   createPublicRequestMapper,
@@ -53,7 +54,8 @@ type OnError = (request: FastifyRequest, reply: FastifyReply, error: Error) => P
 type HookSet = { onRequest: OnRequest; onSend: OnSend; onError: OnError };
 
 const HOOKS = Symbol('cryptonlyX402Hooks');
-type PinnedRequest = FastifyRequest & { [HOOKS]?: HookSet };
+const CAPTURE = Symbol('cryptonlyX402Capture');
+type PinnedRequest = FastifyRequest & { [HOOKS]?: HookSet; [CAPTURE]?: ResponseCapture };
 
 /**
  * Runs the stock `paymentMiddlewareFromHTTPServer` against a stand-in
@@ -115,11 +117,17 @@ const plugin: FastifyPluginAsync<CryptonlyPaymentsOptions> = async (app, options
     // Pinned so that a refresh mid-request can't mix two route sets.
     const hooks = source.current()!.value;
     request[HOOKS] = hooks;
+    if (options.paymentIdentifier && request.headers['payment-signature']) {
+      // In place before the stock hooks wrap the raw response.
+      request[CAPTURE] = new ResponseCapture(reply.raw, { headersBefore: reply.getHeaders() });
+    }
     return hooks.onRequest(request, reply);
   });
   app.addHook('onSend', async (request: PinnedRequest, reply, payload) => {
     const hooks = request[HOOKS];
-    return hooks ? hooks.onSend(request, reply, payload) : payload;
+    if (!hooks) return payload;
+    const send = () => hooks.onSend(request, reply, payload);
+    return request[CAPTURE] ? request[CAPTURE].run(send) : send();
   });
   app.addHook('onError', async (request: PinnedRequest, reply, error) => {
     await request[HOOKS]?.onError(request, reply, error);

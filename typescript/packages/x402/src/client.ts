@@ -1,4 +1,5 @@
 import { HTTPFacilitatorClient } from '@x402/core/server';
+import type { PaymentPayload, PaymentRequirements, SettleResponse } from '@x402/core/types';
 import {
   MERCHANT_API_BASE_URL,
   MERCHANT_API_KEY_HEADER,
@@ -52,6 +53,8 @@ function resolveFacilitatorUrl(config: CryptonlyFacilitatorConfig): string {
  * on `/verify`, `/settle` and `/supported`. The discovery feed is elsewhere:
  * see `fetchDiscoveryResources` and `DISCOVERY_FACILITATOR_URL`.
  *
+ * `/settle` is sent once more when its answer was lost.
+ *
  * @example
  * ```ts
  * const facilitator = new CryptonlyFacilitatorClient({
@@ -79,4 +82,29 @@ export class CryptonlyFacilitatorClient extends HTTPFacilitatorClient {
       }),
     });
   }
+
+  /**
+   * Settles a payment. When the answer is lost (a dropped connection, a timeout,
+   * a gateway error), the payment may have gone through, so it asks once more.
+   * That is safe: Cryptonly answers a repeat with the first transaction and
+   * sends nothing new.
+   */
+  override async settle(
+    paymentPayload: PaymentPayload,
+    paymentRequirements: PaymentRequirements,
+  ): Promise<SettleResponse> {
+    try {
+      return await super.settle(paymentPayload, paymentRequirements);
+    } catch (error) {
+      if (isAnswer(error)) throw error;
+      return super.settle(paymentPayload, paymentRequirements);
+    }
+  }
+}
+
+/** The facilitator answered: a settle result, or a request it refused (`4xx`). */
+function isAnswer(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  // By name: `@x402/core` bundles a class of its own into each entry point.
+  return error.name === 'SettleError' || /^Facilitator settle failed \(4\d\d\)/.test(error.message);
 }

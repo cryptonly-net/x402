@@ -3,6 +3,7 @@ import type { RoutesConfig } from '@x402/core/server';
 import type { SchemeNetworkServer } from '@x402/core/types';
 import { paymentMiddlewareFromHTTPServer, type PaywallConfig } from '@x402/express';
 import {
+  ResponseCapture,
   X402_CONFIG_UNAVAILABLE,
   createHTTPResourceServer,
   createPublicRequestMapper,
@@ -141,7 +142,11 @@ export function cryptonlyPaymentMiddleware(
         return;
       }
     }
-    await source.current()!.value(req, res, next);
+    const handle = () => source.current()!.value(req, res, next);
+    // The capture has to be in place before the stock middleware wraps the response.
+    await (options.paymentIdentifier && req.headers['payment-signature']
+      ? new ResponseCapture(res, { bytesAsHtml: true }).run(handle)
+      : handle());
   };
 
   return Object.assign(middleware, {

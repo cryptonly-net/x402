@@ -31,6 +31,7 @@ import {
   decodeHeader,
   facilitatorFetch,
   paymentFor,
+  spellingsOf,
   type FacilitatorCalls,
 } from '../../x402/src/facilitator.fixture.js';
 import { X402, X402Module, X402Payment, type X402VerifiedPayment } from './index.js';
@@ -197,6 +198,32 @@ describe.each<Platform>(['express', 'fastify'])('X402Module on %s', (platform) =
     });
     return { required: decodeHeader(required), paid };
   }
+
+  it.each([
+    ['in the dashboard', '/api/aml/screen/0x1', '/api/aml/screen/0x2'],
+    ['in code', '/api/aml/quote/BTC', '/api/aml/quote/SOL'],
+  ])('serves a payment once, priced %s', async (where, first, second) => {
+    const unpaid = await realFetch(`${base}${first}`);
+    const nonce = where === 'in code' ? '0x0a' : '0x0b';
+    const headers = spellingsOf(unpaid.headers.get('payment-required')!, nonce);
+
+    const replies = await Promise.all(
+      [first, second, first, second].map((path, index) =>
+        realFetch(`${base}${path}`, { headers: { 'payment-signature': headers[index % 2] } }),
+      ),
+    );
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 402, 402, 402]);
+    expect(calls.settled).toHaveLength(1);
+  });
+
+  it.each(['/api/aml/screen/0x1', '/api/aml/quote/BTC'])(
+    'asks for payment on HEAD %s',
+    async (path) => {
+      const reply = await realFetch(`${base}${path}`, { method: 'HEAD' });
+      expect(reply.status).toBe(402);
+      expect(calls.settled).toHaveLength(0);
+    },
+  );
 
   it('answers 402 with the dashboard price', async () => {
     const unpaid = await realFetch(`${base}/api/aml/screen/0xabc`);

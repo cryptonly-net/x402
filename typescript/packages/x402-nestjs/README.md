@@ -73,8 +73,10 @@ X402Module.forRootAsync({
   - Until the prices first load, paid routes answer `503` with `Retry-After`.
   - At startup, and on each price change, the module logs a warning for each mismatch between the dashboard and the handlers.
 - **Order.** Guards run first, then the payment check, then pipes and the handler. A request your auth guard rejects is never asked to pay.
-- **Charging.** The payment is verified before the handler and settled after it returns. An exception, including a `ValidationPipe` error, cancels it, so the buyer isn't charged.
-- **`@X402Payment()`** gives the verified payment: `payer`, `network`, `amount`, `asset`, `payTo`. It is verified but not yet settled.
+- **Charging.** The payment is verified before the handler and settled after it returns. An exception, including a `ValidationPipe` error, cancels it, so the buyer isn't charged. A redirect counts as success.
+- **Each payment is served once.** If a buyer sends the same payment with several requests at the same time, one is served and the others get `402`. With several instances, pass them [one shared `store`](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#share-a-store-between-instances).
+- **Safe retries.** Set `paymentIdentifier: true` to let buyers retry safely: with the x402 `payment-identifier` extension, a retry gets the first response and isn't charged again. Paid responses are stored for that, 1 hour by default. See [Let buyers retry safely](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#let-buyers-retry-safely).
+- **`@X402Payment()`** gives the verified payment: `payer`, `network`, `amount`, `asset`, `payTo`. It is verified but not yet settled. To recognize a payment in your own code, [use the payer and nonce](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#recognize-a-payment-in-your-code) from its `payload`, not the raw `PAYMENT-SIGNATURE` header: the same payment can be encoded in several ways.
 
 ## Price in code
 
@@ -104,6 +106,8 @@ now() {
 | `retryAfterMs` | `5000` | After a failed first load, how long to answer `503` before the next try. |
 | `schemes` | `[new ExactEvmScheme()]` | Schemes for Base. |
 | `svmSchemes` | `[new ExactSvmScheme()]` if `@x402/svm` is installed | Schemes for Solana. |
+| `paymentIdentifier` | `false` | Let buyers retry with a payment identifier. `true`, or `{ ttlMs, maxResponseBytes }` (1 hour, 256 KB). |
+| `store` | memory | Where payments in use and stored responses are kept. Share one between instances. |
 | `logger` | Nest `Logger` | Gets reload failures and skipped routes. |
 | `waitForConfig` | `false` | Load the prices during bootstrap, so a bad key fails startup. When `false`, they load on the first paid request. |
 | `isGlobal` | `false` | Make the module global, so any module's controllers can use `@X402()`. |

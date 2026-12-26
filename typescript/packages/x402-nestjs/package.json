@@ -1,6 +1,6 @@
 {
   "name": "@cryptonly/x402-nestjs",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "NestJS module and decorators for x402 payments with Cryptonly as the facilitator. Works on the Express and Fastify platforms.",
   "license": "MIT",
   "private": false,
@@ -52,15 +52,15 @@
     "access": "public"
   },
   "dependencies": {
-    "@cryptonly/x402": "0.9.1"
+    "@cryptonly/x402": "0.10.0"
   },
   "peerDependencies": {
     "@nestjs/common": "^10 || ^11",
     "@nestjs/core": "^10 || ^11",
-    "@x402/core": "^2",
-    "@x402/evm": "^2",
-    "@x402/extensions": "^2",
-    "@x402/svm": "^2",
+    "@x402/core": "^2.30.0",
+    "@x402/evm": "^2.30.0",
+    "@x402/extensions": "^2.30.0",
+    "@x402/svm": "^2.30.0",
     "reflect-metadata": "^0.1.13 || ^0.2",
     "rxjs": "^7"
   },
@@ -73,10 +73,10 @@
     }
   },
   "devDependencies": {
-    "@x402/core": "^2.28.0",
-    "@x402/evm": "^2.28.0",
-    "@x402/extensions": "^2.28.0",
-    "@x402/svm": "^2.28.0",
+    "@x402/core": "^2.35.0",
+    "@x402/evm": "^2.35.0",
+    "@x402/extensions": "^2.35.0",
+    "@x402/svm": "^2.35.0",
     "@nestjs/common": "11.1.11",
     "@nestjs/core": "11.1.11",
     "@nestjs/platform-express": "11.1.11",

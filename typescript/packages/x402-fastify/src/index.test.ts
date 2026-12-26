@@ -14,6 +14,7 @@ import {
   facilitatorFetch,
   muteBazaarImportLog,
   paymentFor,
+  spellingsOf,
   type FacilitatorCalls,
 } from '../../x402/src/facilitator.fixture.js';
 import { cryptonlyPayments } from './index.js';
@@ -183,6 +184,30 @@ describe('cryptonlyPayments (Fastify)', () => {
     expect(failed.statusCode).toBe(status);
     expect(calls.verified).toHaveLength(1);
     expect(calls.settled).toHaveLength(0);
+  });
+
+  it('serves a payment once when it comes with several requests at once', async () => {
+    await start(configFetch(priced('1000')));
+    const unpaid = await app!.inject({ method: 'GET', url: '/weather/lisbon' });
+    const headers = spellingsOf(String(unpaid.headers['payment-required']), '0x0a');
+
+    const replies = await Promise.all(
+      ['lisbon', 'porto', 'faro', 'braga'].map((city, index) =>
+        app!.inject({
+          method: 'GET',
+          url: `/weather/${city}`,
+          headers: { 'payment-signature': headers[index % 2] },
+        }),
+      ),
+    );
+    expect(replies.map((reply) => reply.statusCode).sort()).toEqual([200, 402, 402, 402]);
+    expect(calls.settled).toHaveLength(1);
+  });
+
+  it('asks for payment on a HEAD request to a GET route', async () => {
+    await start(configFetch(priced('1000')));
+    const reply = await app!.inject({ method: 'HEAD', url: '/weather/lisbon' });
+    expect(reply.statusCode).toBe(402);
   });
 
   it('answers 503 until a first load succeeds, then serves', async () => {

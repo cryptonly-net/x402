@@ -1,3 +1,4 @@
+import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { RoutesConfig } from '@x402/core/server';
@@ -17,6 +18,7 @@ import {
   facilitatorFetch,
   muteBazaarImportLog,
   paymentFor,
+  spellingsOf,
   type FacilitatorCalls,
 } from '../../x402/src/facilitator.fixture.js';
 import {
@@ -345,5 +347,105 @@ describe('cryptonlyPaymentMiddleware with several dashboard prices', () => {
       globalThis.fetch = realFetch;
       consoleError.mockRestore();
     }
+  });
+});
+
+describe('cryptonlyPaymentMiddleware, one payment', () => {
+  const realFetch = globalThis.fetch;
+  const calls: FacilitatorCalls = { verified: [], settled: [] };
+  let handled: string[];
+  let consoleError: jest.SpyInstance;
+  let middleware: CryptonlyPaymentMiddleware;
+  let server: Server;
+  let base: string;
+
+  beforeEach(async () => {
+    handled = [];
+    calls.verified.length = 0;
+    calls.settled.length = 0;
+    consoleError = muteBazaarImportLog();
+    globalThis.fetch = facilitatorFetch(calls, realFetch);
+    const configs = [priced('1000'), priced('1000')];
+    for (const config of configs) config.resources[0].path = '/weather/:city';
+    // The second one differs from the first, so a refresh rebuilds the server.
+    configs[1].resources[0].description = 'Changed';
+    middleware = cryptonlyPaymentMiddleware({
+      apiKey: 'k',
+      baseUrl: FACILITATOR_BASE_URL,
+      fetch: configFetch(...configs.map(ok)) as unknown as typeof fetch,
+      logger: silentLogger,
+      refreshIntervalMs: 0,
+    });
+    const app = express();
+    app.use(middleware);
+    app.get('/weather/:city', (req, res) => {
+      handled.push(`${req.method} ${req.params.city}`);
+      if (req.params.city === 'nowhere') return void res.status(404).json({});
+      res.json({ city: req.params.city });
+    });
+    server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(() => {
+    server.close();
+    middleware.close();
+    globalThis.fetch = realFetch;
+    consoleError.mockRestore();
+  });
+
+  const offer = async () =>
+    (await realFetch(`${base}/weather/lisbon`)).headers.get('payment-required')!;
+  const pay = (city: string, header: string) =>
+    realFetch(`${base}/weather/${city}`, { headers: { 'payment-signature': header } });
+
+  it('is served once when sent with several requests at the same time', async () => {
+    const [padded, unpadded] = spellingsOf(await offer(), '0x0a');
+    expect(padded).not.toBe(unpadded);
+
+    const replies = await Promise.all([
+      pay('lisbon', padded),
+      pay('porto', unpadded),
+      pay('faro', padded),
+      pay('braga', unpadded),
+    ]);
+
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 402, 402, 402]);
+    expect(handled).toHaveLength(1);
+    expect(calls.settled).toHaveLength(1);
+    const refused = replies.find((reply) => reply.status === 402)!;
+    expect(decodeHeader(refused.headers.get('payment-required')!).error).toBe(
+      'authorization_already_used',
+    );
+  });
+
+  it('stays used after a refresh rebuilds the routes', async () => {
+    const [padded, unpadded] = spellingsOf(await offer(), '0x0b');
+    expect((await pay('lisbon', padded)).status).toBe(200);
+    await expect(middleware.refresh()).resolves.toBe(true);
+    expect((await pay('porto', unpadded)).status).toBe(402);
+    expect(handled).toEqual(['GET lisbon']);
+  });
+
+  it('can be used again when the handler failed', async () => {
+    const [padded, unpadded] = spellingsOf(await offer(), '0x0c');
+    expect((await pay('nowhere', padded)).status).toBe(404);
+    expect(calls.settled).toHaveLength(0);
+    expect((await pay('lisbon', unpadded)).status).toBe(200);
+  });
+
+  it('does not stop other payments', async () => {
+    const header = await offer();
+    const replies = await Promise.all(
+      ['0x01', '0x02', '0x03'].map((nonce) => pay('lisbon', paymentFor(header, 0, nonce))),
+    );
+    expect(replies.map((reply) => reply.status)).toEqual([200, 200, 200]);
+  });
+
+  it('is asked for on a HEAD request to a GET route', async () => {
+    const reply = await realFetch(`${base}/weather/lisbon`, { method: 'HEAD' });
+    expect(reply.status).toBe(402);
+    expect(handled).toEqual([]);
   });
 });

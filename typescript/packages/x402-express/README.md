@@ -48,7 +48,13 @@ It reloads your prices every minute and fails closed, so a paid route is never s
 - Until the first load succeeds, every request through it gets `503` with `Retry-After`. This happens with a bad key, an inactive account or no payout wallet.
 - If a later reload fails, it keeps the last good prices and logs a warning.
 
-The buyer is charged only when the handler succeeds. A `4xx`/`5xx` response or a thrown error cancels the payment.
+The buyer is charged only when the handler succeeds. A `4xx`/`5xx` response or a thrown error cancels the payment. A redirect counts as success.
+
+Each payment is served once. If a buyer sends the same payment with several requests at the same time, one is served and the others get `402`. With several instances, pass them [one shared `store`](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#share-a-store-between-instances).
+
+Set `paymentIdentifier: true` to let buyers retry safely: with the x402 `payment-identifier` extension, a retry gets the first response and isn't charged again. Paid responses are stored for that, 1 hour by default. See [Let buyers retry safely](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#let-buyers-retry-safely).
+
+In your own caches, logs or duplicate checks, don't identify a payment by the raw `PAYMENT-SIGNATURE` header: the same payment can be encoded in several ways. [Use the payer and nonce from the decoded payment](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#recognize-a-payment-in-your-code).
 
 ## Options
 
@@ -61,6 +67,8 @@ The buyer is charged only when the handler succeeds. A `4xx`/`5xx` response or a
 | `retryAfterMs` | `5000` | After a failed first load, how long to answer `503` before the next try. |
 | `schemes` | `[new ExactEvmScheme()]` | Schemes for Base. |
 | `svmSchemes` | `[new ExactSvmScheme()]` if `@x402/svm` is installed | Schemes for Solana. |
+| `paymentIdentifier` | `false` | Let buyers retry with a payment identifier. `true`, or `{ ttlMs, maxResponseBytes }` (1 hour, 256 KB). |
+| `store` | memory | Where payments in use and stored responses are kept. Share one between instances. |
 | `logger` | `console` | Gets reload failures and skipped routes. |
 | `paywallConfig` | — | Passed to the stock `paymentMiddleware`. |
 | `pathPrefix` | — | Prefix a proxy strips before the request reaches the app. See [Behind a proxy](#behind-a-proxy). |

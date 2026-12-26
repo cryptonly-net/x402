@@ -35,12 +35,15 @@ npm install @cryptonly/x402 @x402/core @x402/express @x402/evm
 ```
 
 ```ts
-import { CryptonlyFacilitatorClient } from '@cryptonly/x402';
+import { CryptonlyFacilitatorClient, servePaymentsOnce } from '@cryptonly/x402';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { paymentMiddleware, x402ResourceServer } from '@x402/express';
 
 const facilitator = new CryptonlyFacilitatorClient({ apiKey: process.env.CRYPTONLY_API_KEY! });
-const server = new x402ResourceServer(facilitator).register('eip155:8453', new ExactEvmScheme());
+const server = servePaymentsOnce(new x402ResourceServer(facilitator), facilitator).register(
+  'eip155:8453',
+  new ExactEvmScheme(),
+);
 
 app.use(
   paymentMiddleware(
@@ -56,10 +59,15 @@ app.use(
 
 `CryptonlyFacilitatorClient` takes `apiKey`, `sandbox` and `baseUrl`. `payTo` must be a wallet you added in the dashboard. On Solana, register `ExactSvmScheme` from `@x402/svm/exact/server` for `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`.
 
+`servePaymentsOnce()` refuses a payment that another request already uses. Without it, a buyer who sends one payment with several requests at the same time can get a response to each. With several instances, pass [a shared store](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#share-a-store-between-instances) as the third argument: `servePaymentsOnce(server, facilitator, { store })`. `createResourceServer()` below includes it.
+
+In your own caches, logs or duplicate checks, don't identify a payment by the raw `PAYMENT-SIGNATURE` header: the same payment can be encoded in several ways. [Use the payer and nonce from the decoded payment](https://docs.cryptonly.net/guides/x402/payments-and-webhooks/#recognize-a-payment-in-your-code).
+
 ## Prices in the dashboard, another framework
 
 - `fetchX402Config()` and `routesFromConfig()` turn your dashboard prices into stock `@x402/core` routes for any x402 middleware. Each route `accepts` one option per currency the endpoint is priced in.
 - `createX402RouteSource()` adds what the framework packages do on top: one load, a refresh every minute, and the last good routes kept when a refresh fails.
+- With its `paymentIdentifier` option, also run each paid request in a `ResponseCapture`, as the Express and Fastify packages do. It copies the response for a buyer who retries. Without it, a retry gets `409` with the original transaction.
 
 ```ts
 import {
@@ -95,9 +103,11 @@ const { items } = await fetchDiscoveryResources({ network: 'eip155:8453', limit:
 
 Stock clients read the feed with `withBazaar(new HTTPFacilitatorClient({ url: DISCOVERY_FACILITATOR_URL }))`.
 
-## Sandbox
+## Sandbox and production
 
-Pass `sandbox: true` and use a key from your [sandbox account](https://docs.cryptonly.net/guides/sandbox-environment/). The sandbox settles on Base Sepolia (`eip155:84532`) and Solana Devnet.
+Pass `sandbox: true` and use a key from your [sandbox account](https://docs.cryptonly.net/guides/sandbox-environment/). The sandbox settles on Base Sepolia (`eip155:84532`) and Solana Devnet, and its keys work right away.
+
+Production needs a verified business: complete business verification in the dashboard. Until it's approved, production `/verify` and `/settle` return `403` with code `tenant.fullAccessRequired`.
 
 ## Learn more
 

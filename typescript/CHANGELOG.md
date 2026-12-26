@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0
+
+- **Each payment is served once.** Until a payment was on chain, a buyer could send it with several requests at the same time and get a response to each. Now one request is served and the others get `402` (`authorization_already_used`).
+  - With several instances, pass them one shared `store` (new option, type `X402PaymentStore`). The default is memory: `createMemoryPaymentStore()`.
+  - A payment that was already settled gets `402` with its original `transaction` in the body, without a call to the facilitator.
+  - While the store fails, paid requests get `503` (`payment_store_unavailable`) and nothing is charged.
+  - A payment that wasn't charged, because the handler failed or the settlement was refused, can be used again.
+  - With prices in your code and the stock middleware, add it yourself: `servePaymentsOnce(new x402ResourceServer(facilitator), facilitator)`. New exports: `servePaymentsOnce()` and `PAYMENT_ALREADY_USED`.
+- **Buyers can retry safely, if you turn it on.** With the new option `paymentIdentifier`, the packages for Express, Fastify and NestJS offer the x402 `payment-identifier` extension. A retry with the same identifier, payer and request gets the first response and isn't charged again. It is off by default, because paid responses are stored for it.
+  - Responses are kept for 1 hour and up to 256 KB each: `paymentIdentifier: { ttlMs, maxResponseBytes }`.
+  - A retry during the first request waits for it. The same identifier for a different request gets `409`.
+  - A custom `createMiddleware` (Express) needs `createHTTPResourceServer()` for it, as the default one has.
+  - `createHTTPResourceServer()` returns the answers above. New exports for other frameworks: `ResponseCapture` and `storedResponseOf()`.
+- **A lost `/settle` answer is asked for once more.** After a dropped connection, a timeout or a gateway error, `CryptonlyFacilitatorClient` sends the same payment again. Cryptonly answers with the first transaction, so the buyer isn't charged twice.
+- **`@x402/*` 2.30 or later is required.** Those versions ask for payment on a `HEAD` request to a `GET` route, where the Express and Fastify handlers used to run for free, and repeat `/settle` once when a payment is still pending.
+
 ## 0.9.1
 
 - The npm homepage link of all four packages now points to https://cryptonly.net/products/x402/. The repository link still points to GitHub.

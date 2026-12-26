@@ -56,6 +56,44 @@ export function facilitatorFetch(
   }) as typeof fetch;
 }
 
+/**
+ * A `fetch` for the facilitator that keeps a ledger, as Cryptonly does: a
+ * settled payment no longer verifies, settling it again returns the first
+ * transaction, and each payment gets a transaction of its own.
+ */
+export function ledgerFetch(
+  ledger: Map<string, string>,
+  realFetch: typeof fetch,
+  options: { settle?: () => Record<string, unknown> | undefined } = {},
+): typeof fetch {
+  const supported = facilitatorFetch({ verified: [], settled: [] }, realFetch);
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const step = [`/verify`, `/settle`].find((path) => url === `${FACILITATOR_BASE_URL}/x402${path}`);
+    if (!step) return supported(input, init);
+    const { authorization } = JSON.parse(String(init?.body)).paymentPayload.payload;
+    const key = `${authorization.from}:${authorization.nonce}`.toLowerCase();
+    const payer = authorization.from;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    if (step === '/verify') {
+      return Response.json(
+        ledger.has(key)
+          ? { isValid: false, invalidReason: 'authorization_used', payer }
+          : { isValid: true, payer },
+      );
+    }
+    const failure = options.settle?.();
+    if (failure) return Response.json({ success: false, network: 'eip155:84532', payer, ...failure });
+    if (!ledger.has(key)) ledger.set(key, `0x${String(ledger.size + 1).padStart(64, '0')}`);
+    return Response.json({
+      success: true,
+      transaction: ledger.get(key),
+      network: 'eip155:84532',
+      payer,
+    });
+  }) as typeof fetch;
+}
+
 /** A `fetch` that answers `GET /x402/config` with `config`. */
 export function configFetchOf(config: X402Config): typeof fetch {
   return (async () => new Response(JSON.stringify(config), { status: 200 })) as typeof fetch;
@@ -66,16 +104,58 @@ export function decodeHeader<T = Record<string, any>>(value: string): T {
   return JSON.parse(Buffer.from(value, 'base64').toString('utf8')) as T;
 }
 
-/** A `PAYMENT-SIGNATURE` header that accepts the offered requirement at `index`. */
-export function paymentFor(paymentRequired: string, index = 0): string {
+/**
+ * A `PAYMENT-SIGNATURE` header that accepts the offered requirement at `index`.
+ * With a `nonce` it is a payment of its own, which can be used once.
+ */
+export function paymentFor(paymentRequired: string, index = 0, nonce?: string): string {
   const required = decodeHeader(paymentRequired);
   const payload = {
     x402Version: 2,
     resource: required.resource,
     accepted: required.accepts[index],
-    payload: { signature: '0x', authorization: { from: PAYER } },
+    payload: { signature: '0x', authorization: { from: PAYER, nonce } },
   };
   return Buffer.from(JSON.stringify(payload)).toString('base64');
+}
+
+let nonces = 0;
+
+/** A payment with an identifier, as a buyer's client adds it: signed anew unless `nonce` is given. */
+export function identifiedPayment(
+  paymentRequired: string,
+  id: unknown,
+  {
+    nonce = `0x${(++nonces + 0xf000).toString(16)}`,
+    from = PAYER,
+    validBefore,
+  }: { nonce?: string; from?: string; validBefore?: string } = {},
+): string {
+  const required = decodeHeader(paymentRequired);
+  const declared = required.extensions?.['payment-identifier'];
+  const payload = {
+    x402Version: 2,
+    resource: required.resource,
+    accepted: required.accepts[0],
+    payload: { signature: '0x', authorization: { from, nonce, validBefore } },
+    extensions: {
+      ...required.extensions,
+      'payment-identifier': { ...declared, info: { ...declared?.info, id } },
+    },
+  };
+  return Buffer.from(JSON.stringify(payload)).toString('base64');
+}
+
+/** The same payment in two headers: with its base64 padding and without. */
+export function spellingsOf(paymentRequired: string, nonce: string): [string, string] {
+  const required = decodeHeader(paymentRequired);
+  // Any member may grow until the length calls for padding.
+  for (let filler = ''; ; filler += ' ') {
+    const resource = { ...required.resource, description: `paid${filler}` };
+    const value = Buffer.from(JSON.stringify({ ...required, resource })).toString('base64');
+    const header = paymentFor(value, 0, nonce);
+    if (header.endsWith('=')) return [header, header.replace(/=+$/, '')];
+  }
 }
 
 /**

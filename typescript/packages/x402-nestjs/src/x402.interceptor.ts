@@ -18,15 +18,23 @@ import {
   type HTTPRequestContext,
   type VerifiedPaymentCancelOptions,
 } from '@x402/core/server';
-import { X402_CONFIG_UNAVAILABLE, X402_LOG_PREFIX, describeError } from '@cryptonly/x402';
-import { from, mergeMap, catchError, throwError, type Observable } from 'rxjs';
+import {
+  ResponseCapture,
+  X402_CONFIG_UNAVAILABLE,
+  X402_LOG_PREFIX,
+  describeError,
+  storedResponseOf,
+} from '@cryptonly/x402';
+import { from, mergeMap, catchError, of, throwError, type Observable } from 'rxjs';
 import type { X402RouteMetadata, X402VerifiedPayment } from './decorators.js';
 import { X402PaymentRequiredException } from './exceptions.js';
 import {
   headerOf,
   headersOf,
   requestContextOf,
+  rawResponseOf,
   routePatternOf,
+  sendInstead,
   setHeaders,
   type PlatformRequest,
   type PlatformResponse,
@@ -41,7 +49,12 @@ type Pending = {
   server: PreparedServer;
   request: HTTPRequestContext;
   result: Verified;
+  /** Set when identifiers are on: keeps the response for a retry. */
+  capture?: ResponseCapture;
 };
+
+/** The request was paid before: its stored response is sent, and the handler doesn't run. */
+const REPLAYED = Symbol('cryptonly.x402.replayed');
 
 /**
  * Gates an `@X402()` handler: verifies the payment before the handler and
@@ -67,7 +80,10 @@ export class X402Interceptor implements NestInterceptor {
     const req = http.getRequest<PlatformRequest & { [X402_PAYMENT]?: X402VerifiedPayment }>();
     const res = http.getResponse<PlatformResponse>();
     return from(this.verify(context, meta, req, res)).pipe(
-      mergeMap((pending) => (pending ? this.settleAfter(pending, res, next) : next.handle())),
+      mergeMap((pending) => {
+        if (pending === REPLAYED) return of(undefined);
+        return pending ? this.settleAfter(pending, res, next) : next.handle();
+      }),
     );
   }
 
@@ -76,7 +92,7 @@ export class X402Interceptor implements NestInterceptor {
     meta: X402RouteMetadata,
     req: PlatformRequest & { [X402_PAYMENT]?: X402VerifiedPayment },
     res: PlatformResponse,
-  ): Promise<Pending | undefined> {
+  ): Promise<Pending | typeof REPLAYED | undefined> {
     const own = requestContextOf(req);
     const request = this.x402.requestContext(own);
     let server: PreparedServer | undefined;
@@ -117,9 +133,15 @@ export class X402Interceptor implements NestInterceptor {
     switch (result.type) {
       case 'no-payment-required':
         return undefined;
-      case 'payment-error':
+      case 'payment-error': {
+        const stored = storedResponseOf(result);
+        if (stored) {
+          sendInstead(res, stored);
+          return REPLAYED;
+        }
         setHeaders(res, result.response.headers);
         throw new X402PaymentRequiredException(result.response.body, result.response.status);
+      }
       case 'payment-verified': {
         const { paymentPayload, paymentRequirements } = result;
         req[X402_PAYMENT] = {
@@ -132,7 +154,14 @@ export class X402Interceptor implements NestInterceptor {
           payload: paymentPayload,
           requirements: paymentRequirements,
         };
-        return { server, request, result };
+        return {
+          server,
+          request,
+          result,
+          ...(this.x402.offersPaymentIdentifier
+            ? { capture: new ResponseCapture(rawResponseOf(res), { headersBefore: res.getHeaders() }) }
+            : {}),
+        };
       }
     }
   }
@@ -160,21 +189,23 @@ export class X402Interceptor implements NestInterceptor {
   }
 
   private async settle(pending: Pending, res: PlatformResponse, body: unknown): Promise<void> {
-    const { server, request, result } = pending;
+    const { server, request, result, capture } = pending;
     // Set when a handler with `@Res({ passthrough: true })` chose an error status.
     if (res.statusCode >= 400) {
       await this.cancel(pending, res, { reason: 'handler_failed', responseStatus: res.statusCode });
       return;
     }
     try {
-      const settlement = await server.httpServer.processSettlement(
-        result.paymentPayload,
-        result.paymentRequirements,
-        result.declaredExtensions,
-        { request, responseBody: bodyBuffer(body), responseHeaders: headersOf(res) },
-        undefined,
-        result.beforeHandlerSettlement,
-      );
+      const process = () =>
+        server.httpServer.processSettlement(
+          result.paymentPayload,
+          result.paymentRequirements,
+          result.declaredExtensions,
+          { request, responseBody: bodyBuffer(body), responseHeaders: headersOf(res) },
+          undefined,
+          result.beforeHandlerSettlement,
+        );
+      const settlement = await (capture ? capture.run(process) : process());
       res.removeHeader(SETTLEMENT_OVERRIDES_HEADER);
       if (!settlement.success) {
         setHeaders(res, settlement.response.headers);

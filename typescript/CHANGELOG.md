@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- **`servePaymentsOnce()` type-checks in ES modules.** In 0.10.0, TypeScript refused an `x402ResourceServer` from an ES module project (`Types have separate declarations of a private property`), although the code ran correctly. It now returns the type it was given. New type export: `X402PaymentHooks`.
+
 ## 0.10.0
 
 - **Each payment is served once.** Until a payment was on chain, a buyer could send it with several requests at the same time and get a response to each. Now one request is served and the others get `402` (`authorization_already_used`).

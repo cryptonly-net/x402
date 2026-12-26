@@ -54,6 +54,24 @@ export type X402PaymentGuardOptions = {
   paymentIdentifier?: boolean | X402PaymentIdentifierOptions;
 };
 
+type HookOf<K extends keyof x402ResourceServer> = x402ResourceServer[K] extends (
+  hook: infer Hook,
+) => unknown
+  ? Hook
+  : never;
+
+/**
+ * What the guard needs of an `x402ResourceServer`. Not the class itself: its
+ * types for ES modules and for CommonJS don't accept each other.
+ */
+export type X402PaymentHooks = {
+  onBeforeVerify(hook: HookOf<'onBeforeVerify'>): unknown;
+  onAfterVerify(hook: HookOf<'onAfterVerify'>): unknown;
+  onVerifiedPaymentCanceled(hook: HookOf<'onVerifiedPaymentCanceled'>): unknown;
+  onSettleFailure(hook: HookOf<'onSettleFailure'>): unknown;
+  onAfterSettle(hook: HookOf<'onAfterSettle'>): unknown;
+};
+
 type Logger = Pick<Console, 'error'>;
 /** What identifies a payment and its buyer. */
 type Payment = Pick<PaymentPayload, 'payload' | 'extensions'>;
@@ -104,7 +122,7 @@ export class PaymentGuard {
     return this.decisions.get(adapter) ?? undefined;
   }
 
-  attach(server: x402ResourceServer): void {
+  attach(server: X402PaymentHooks): void {
     server.onBeforeVerify(({ paymentPayload, requirements, transportContext }) =>
       this.guarded(transportContext, () =>
         this.beforeVerify(paymentPayload, requirements, this.requestOf(transportContext)),
@@ -307,7 +325,7 @@ export class PaymentGuard {
 }
 
 const guardsByScope = new WeakMap<object, PaymentGuard>();
-const guardsByServer = new WeakMap<x402ResourceServer, PaymentGuard>();
+const guardsByServer = new WeakMap<object, PaymentGuard>();
 
 /** The guard of `scope`. The options count when it is created, on first use. */
 export function paymentGuardFor(
@@ -321,7 +339,7 @@ export function paymentGuardFor(
 }
 
 /** The guard {@link servePaymentsOnce} gave `server`. */
-export function paymentGuardOf(server: x402ResourceServer): PaymentGuard | undefined {
+export function paymentGuardOf(server: object): PaymentGuard | undefined {
   return guardsByServer.get(server);
 }
 
@@ -342,11 +360,11 @@ export function paymentGuardOf(server: x402ResourceServer): PaymentGuard | undef
  * - It is kept in memory. Pass a shared `store` when several processes serve
  *   the same endpoints.
  */
-export function servePaymentsOnce(
-  server: x402ResourceServer,
+export function servePaymentsOnce<Server extends X402PaymentHooks>(
+  server: Server,
   scope: object = server,
   options: Pick<X402PaymentGuardOptions, 'store'> = {},
-): x402ResourceServer {
+): Server {
   const guard = paymentGuardFor(scope, options);
   guard.attach(server);
   guardsByServer.set(server, guard);

@@ -46,7 +46,7 @@ export {
   PAYMENT_STORE_UNAVAILABLE,
   servePaymentsOnce,
 } from './payment-guard.js';
-export type { X402PaymentGuardOptions } from './payment-guard.js';
+export type { X402PaymentGuardOptions, X402PaymentHooks } from './payment-guard.js';
 export type { X402PaymentIdentifierOptions } from './payment-identifier.js';
 export { createMemoryPaymentStore } from './payment-store.js';
 export type { X402PaymentStore } from './payment-store.js';

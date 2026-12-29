@@ -11,7 +11,6 @@ from x402.http.facilitator_client_base import AuthHeaders
 
 from .constants import (
     MERCHANT_API_BASE_URL,
-    MERCHANT_API_KEY_HEADER,
     SANDBOX_MERCHANT_API_BASE_URL,
 )
 
@@ -20,7 +19,7 @@ class _ApiKeyAuth:
     """Sends the Cryptonly API key on verify, settle, and supported."""
 
     def __init__(self, api_key: str) -> None:
-        self._headers = {MERCHANT_API_KEY_HEADER: api_key}
+        self._headers = {"Authorization": f"Bearer {api_key}"}
 
     def get_auth_headers(self) -> AuthHeaders:
         headers = dict(self._headers)

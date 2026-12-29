@@ -2,7 +2,7 @@ import type { RouteConfig } from '@x402/core/server';
 import type { Network } from '@x402/core/types';
 import { resolveMerchantApiOrigin, type CryptonlyFacilitatorConfig } from './client.js';
 import { dashboardDiscoveryExtension } from './bazaar.js';
-import { MERCHANT_API_KEY_HEADER } from './constants.js';
+import { apiKeyHeaders } from './constants.js';
 import { optionalModule } from './optional.js';
 
 /**
@@ -10,7 +10,7 @@ import { optionalModule } from './optional.js';
  * on for every account unless Cryptonly suspended it or production still
  * needs the business verification.
  */
-export type X402AccountStatus = 'active' | 'suspended' | 'tenant_not_verified';
+export type X402AccountStatus = 'active' | 'suspended' | 'merchant_blocked' | 'merchant_not_verified';
 
 /** An asset the account accepts, from `GET /x402/config`. */
 export type X402ConfigAsset = {
@@ -153,7 +153,7 @@ export async function fetchX402Config(options: FetchX402ConfigOptions): Promise<
       method: 'GET',
       headers: {
         accept: 'application/json',
-        [MERCHANT_API_KEY_HEADER]: options.apiKey,
+        ...apiKeyHeaders(options.apiKey),
       },
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_CONFIG_TIMEOUT_MS),
     });

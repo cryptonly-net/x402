@@ -9,7 +9,7 @@ import {
   type X402ConfigResource,
 } from './config.js';
 import { fetchDiscoveryResources } from './bazaar.js';
-import { DISCOVERY_FACILITATOR_URL, MERCHANT_API_KEY_HEADER } from './constants.js';
+import { DISCOVERY_FACILITATOR_URL } from './constants.js';
 import {
   BASE_SEPOLIA,
   PAY_TO,
@@ -270,7 +270,7 @@ describe('fetchX402Config', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('http://localhost:8000/x402/config');
-    expect((init.headers as Record<string, string>)[MERCHANT_API_KEY_HEADER]).toBe('key-1');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer key-1');
   });
 
   it('throws http_error with the status and the API message', async () => {
@@ -345,7 +345,7 @@ describe('withBazaar on the discovery feed', () => {
     await client.extensions.bazaar.listResources();
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.cryptonly.net/x402/discovery/resources');
-    expect((init.headers as Record<string, string>)[MERCHANT_API_KEY_HEADER]).toBeUndefined();
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 });
 

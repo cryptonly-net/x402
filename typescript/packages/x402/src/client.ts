@@ -1,10 +1,6 @@
 import { HTTPFacilitatorClient } from '@x402/core/server';
 import type { PaymentPayload, PaymentRequirements, SettleResponse } from '@x402/core/types';
-import {
-  MERCHANT_API_BASE_URL,
-  MERCHANT_API_KEY_HEADER,
-  SANDBOX_MERCHANT_API_BASE_URL,
-} from './constants.js';
+import { apiKeyHeaders, MERCHANT_API_BASE_URL, SANDBOX_MERCHANT_API_BASE_URL } from './constants.js';
 
 /** Configuration for {@link CryptonlyFacilitatorClient}. */
 export type CryptonlyFacilitatorConfig = {
@@ -72,7 +68,7 @@ export class CryptonlyFacilitatorClient extends HTTPFacilitatorClient {
     if (!config?.apiKey) {
       throw new TypeError('CryptonlyFacilitatorClient: `apiKey` is required');
     }
-    const headers = { [MERCHANT_API_KEY_HEADER]: config.apiKey };
+    const headers = apiKeyHeaders(config.apiKey);
     super({
       url: resolveFacilitatorUrl(config),
       createAuthHeaders: async () => ({

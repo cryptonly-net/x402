@@ -89,11 +89,11 @@ describe.each<Platform>(['express', 'fastify'])('X402Module behind a proxy on %s
       resourceUrl: 'https://api.example.com/v1/api/aml/screen/0xabc?chain=base',
     },
     {
-      name: 'a proxy that adds /tenant-api-key',
-      prefix: 'tenant-api-key',
+      name: 'a proxy that adds /merchant-api',
+      prefix: 'merchant-api',
       priced: '/aml/screen/:address',
-      options: { publicPath: (path: string) => path.replace(/^\/tenant-api-key/, '') },
-      request: '/tenant-api-key/aml/screen/0xabc',
+      options: { publicPath: (path: string) => path.replace(/^\/merchant-api/, '') },
+      request: '/merchant-api/aml/screen/0xabc',
       resourceUrl: '{base}/aml/screen/0xabc',
     },
   ])('prices and settles the public path behind $name', async (c) => {
@@ -117,11 +117,11 @@ describe.each<Platform>(['express', 'fastify'])('X402Module behind a proxy on %s
 
   it('answers 503 without the mapping, and says why once per handler', async () => {
     const warnings: string[] = [];
-    const started = await start(platform, 'tenant-api-key', '/aml/screen/:address', {}, warnings);
+    const started = await start(platform, 'merchant-api', '/aml/screen/:address', {}, warnings);
     app = started.app;
 
     for (const address of ['0xabc', '0xdef', '0x123']) {
-      const res = await realFetch(`${started.base}/tenant-api-key/aml/screen/${address}`);
+      const res = await realFetch(`${started.base}/merchant-api/aml/screen/${address}`);
       expect(res.status).toBe(503);
     }
 

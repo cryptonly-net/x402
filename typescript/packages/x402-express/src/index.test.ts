@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { RoutesConfig } from '@x402/core/server';
-import { MERCHANT_API_KEY_HEADER, type X402Config } from '@cryptonly/x402';
+import type { X402Config } from '@cryptonly/x402';
 import {
   BASE_SEPOLIA,
   PERMIT2_TOKEN,
@@ -132,8 +132,8 @@ describe('cryptonlyPaymentMiddleware', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('http://api.test/x402/config');
-    expect((init?.headers as Record<string, string>)[MERCHANT_API_KEY_HEADER]).toBe(
-      'key-1',
+    expect((init?.headers as Record<string, string>).Authorization).toBe(
+      'Bearer key-1',
     );
     expect(factory).toHaveBeenCalledTimes(1);
     expect(factory.mock.calls[0][1].config.network).toBe('eip155:84532');

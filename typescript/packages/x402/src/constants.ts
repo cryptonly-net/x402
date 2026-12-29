@@ -16,5 +16,14 @@ export const DISCOVERY_FACILITATOR_URL = 'https://api.cryptonly.net/x402' as con
 /** The facilitator URL of the sandbox discovery feed. */
 export const SANDBOX_DISCOVERY_FACILITATOR_URL = 'https://sandbox-api.cryptonly.net/x402' as const;
 
-/** Header that carries the merchant (tenant) API key. */
+/**
+ * The old header for the API key. The API still accepts it.
+ *
+ * @deprecated Send `Authorization: Bearer <key>`, as this package does.
+ */
 export const MERCHANT_API_KEY_HEADER = 'x-tenant-api-key' as const;
+
+/** How a request to the merchant API carries the API key. */
+export function apiKeyHeaders(apiKey: string): { Authorization: string } {
+  return { Authorization: `Bearer ${apiKey}` };
+}

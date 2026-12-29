@@ -1,7 +1,8 @@
-"""Cryptonly merchant API origins, the discovery feed and the tenant API key header."""
+"""Cryptonly merchant API origins, and the discovery feed."""
 
 MERCHANT_API_BASE_URL = "https://api-merchant.cryptonly.net"
 SANDBOX_MERCHANT_API_BASE_URL = "https://sandbox-api-merchant.cryptonly.net"
+# Deprecated: the clients send "Authorization: Bearer <key>". The API still accepts this header.
 MERCHANT_API_KEY_HEADER = "x-tenant-api-key"
 
 # The facilitator URL of the public x402 discovery (Bazaar) feed, for

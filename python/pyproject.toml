@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cryptonly-x402"
-version = "0.2.0"
+version = "0.2.1"
 description = "Cryptonly facilitator client for the x402 payment protocol."
 readme = "README.md"
 license = "MIT"

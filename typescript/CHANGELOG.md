@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- **The API key is sent as `Authorization: Bearer <key>`,** not in the `x-tenant-api-key` header. Nothing to change on your side. The API still accepts the old header, so older versions keep working. `MERCHANT_API_KEY_HEADER` is deprecated.
+- **Cryptonly now says "merchant" where it said "tenant".** `X402AccountStatus` has `merchant_not_verified` (was `tenant_not_verified`) and `merchant_blocked`. Production calls before business verification return the code `merchant.fullAccessRequired` (was `tenant.fullAccessRequired`). If your code compares these strings, update it; the API returns the new ones to every version of this package.
+
 ## 0.10.1
 
 - **`servePaymentsOnce()` type-checks in ES modules.** In 0.10.0, TypeScript refused an `x402ResourceServer` from an ES module project (`Types have separate declarations of a private property`), although the code ran correctly. It now returns the type it was given. New type export: `X402PaymentHooks`.

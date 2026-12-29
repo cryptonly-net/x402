@@ -107,7 +107,7 @@ Stock clients read the feed with `withBazaar(new HTTPFacilitatorClient({ url: DI
 
 Pass `sandbox: true` and use a key from your [sandbox account](https://docs.cryptonly.net/guides/sandbox-environment/). The sandbox settles on Base Sepolia (`eip155:84532`) and Solana Devnet, and its keys work right away.
 
-Production needs a verified business: complete business verification in the dashboard. Until it's approved, production `/verify` and `/settle` return `403` with code `tenant.fullAccessRequired`.
+Production needs a verified business: complete business verification in the dashboard. Until it's approved, production `/verify` and `/settle` return `403` with code `merchant.fullAccessRequired`.
 
 ## Learn more
 

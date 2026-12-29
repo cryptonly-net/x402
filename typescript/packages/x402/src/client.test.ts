@@ -2,7 +2,6 @@ import type { PaymentPayload, PaymentRequirements } from '@x402/core/types';
 import { CryptonlyFacilitatorClient } from './client.js';
 import {
   MERCHANT_API_BASE_URL,
-  MERCHANT_API_KEY_HEADER,
   SANDBOX_MERCHANT_API_BASE_URL,
 } from './constants.js';
 
@@ -25,7 +24,7 @@ describe('CryptonlyFacilitatorClient', () => {
 
     const headers = await sandbox.createAuthHeaders('settle');
     expect(headers).toEqual({
-      headers: { [MERCHANT_API_KEY_HEADER]: 'k' },
+      headers: { Authorization: 'Bearer k' },
     });
   });
 
@@ -40,7 +39,7 @@ describe('CryptonlyFacilitatorClient', () => {
 
   it('sends the api key on verify, settle and supported, not on bazaar', async () => {
     const client = new CryptonlyFacilitatorClient({ apiKey: 'k' });
-    const headers = { [MERCHANT_API_KEY_HEADER]: 'k' };
+    const headers = { Authorization: 'Bearer k' };
     await expect(client.createAuthHeaders('verify')).resolves.toEqual({
       headers,
     });

@@ -20,7 +20,7 @@ Accept x402 payments in stablecoins on Base and Solana, with Cryptonly as the fa
 | | [`@cryptonly/x402`](https://www.npmjs.com/package/@cryptonly/x402) | Facilitator client for stock x402 middleware, and the shared price loader. [README](typescript/packages/x402/README.md) |
 | Python | [`cryptonly-x402`](https://pypi.org/project/cryptonly-x402/) | Facilitator client for FastAPI and Flask. [README](python/README.md) |
 
-For Go and other languages, use the stock x402 facilitator client with `https://api-merchant.cryptonly.net/x402` and your API key in the `x-tenant-api-key` header. See [prices in your code](https://docs.cryptonly.net/guides/x402/prices-in-code/).
+For Go and other languages, use the stock x402 facilitator client with `https://api-merchant.cryptonly.net/x402` and your API key as `Authorization: Bearer <key>`. See [prices in your code](https://docs.cryptonly.net/guides/x402/prices-in-code/).
 
 New to x402? Start with the [quickstart](https://docs.cryptonly.net/guides/x402/quickstart/).
 

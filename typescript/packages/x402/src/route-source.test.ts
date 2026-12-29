@@ -1,6 +1,5 @@
 import type { RoutesConfig } from '@x402/core/server';
 import type { X402Config } from './config.js';
-import { MERCHANT_API_KEY_HEADER } from './constants.js';
 import { BASE_SEPOLIA, resource, x402Config } from './config.fixture.js';
 import { createX402RouteSource, type X402RouteSource } from './route-source.js';
 
@@ -77,8 +76,8 @@ describe('createX402RouteSource', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('http://api.test/x402/config');
-    expect((init?.headers as Record<string, string>)[MERCHANT_API_KEY_HEADER]).toBe(
-      'key-1',
+    expect((init?.headers as Record<string, string>).Authorization).toBe(
+      'Bearer key-1',
     );
     expect(build).toHaveBeenCalledTimes(1);
     expect(build.mock.calls[0][1]).toMatchObject({ network: 'eip155:84532' });

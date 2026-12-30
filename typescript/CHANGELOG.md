@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- No code changes. Published again from a new repository, because npm could not find the source commit of 0.11.0.
+
 ## 0.11.0
 
 - **The API key is sent as `Authorization: Bearer <key>`,** not in the `x-tenant-api-key` header. Nothing to change on your side. The API still accepts the old header, so older versions keep working. `MERCHANT_API_KEY_HEADER` is deprecated.
